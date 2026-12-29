@@ -1,0 +1,42 @@
+name: Build HEBERIX SPECTRA
+
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar CMake
+        run: cmake -S . -B build -A x64
+
+      - name: Compilar VST3 y pruebas
+        run: cmake --build build --config Release --parallel 2
+
+      - name: Ejecutar pruebas
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Preparar VST3
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem build -Recurse -Directory -Filter '*.vst3'
+
+          if (-not $files) {
+            throw 'ERROR: No se encontro el VST3 compilado'
+          }
+
+          New-Item -ItemType Directory -Force artifact | Out-Null
+
+          foreach ($file in $files) {
+            Copy-Item $file.FullName artifact -Recurse -Force
+          }
+
+      - name: Publicar VST3 descargable
+        uses: actions/upload-artifact@v4
+        with:
+          name: HEBERIX-SPECTRA-Windows-VST3
+          path: artifact/
+          if-no-files-found: error
